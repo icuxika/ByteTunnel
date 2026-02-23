@@ -82,7 +82,7 @@ final class NodesViewModel: ObservableObject {
                 loadNodesFromConfigFile(configPath: configPath)
             }
         } catch {
-            print("从 API 加载节点失败: \(error)，回退到配置文件解析")
+            print("从 API 加载节点失败，回退到配置文件解析")
             loadNodesFromConfigFile(configPath: configPath)
         }
     }
@@ -132,7 +132,7 @@ final class NodesViewModel: ObservableObject {
                 print("已切换到节点: \(node.name)")
             }
         } catch {
-            print("切换节点失败: \(error)")
+            print("切换节点失败")
         }
     }
     
@@ -167,13 +167,13 @@ final class NodesViewModel: ObservableObject {
             
             return delay
         } catch {
-            print("测试节点延迟失败: \(error)")
+            print("测试节点延迟失败")
             return nil
         }
     }
     
     private func testConnectivityDirectly(for node: ProxyNode) async -> Int? {
-        return await withCheckedContinuation { (continuation: CheckedContinuation<Int?, Never>) in
+        await withCheckedContinuation { (continuation: CheckedContinuation<Int?, Never>) in
             let startTime = Date()
             
             guard let port = NWEndpoint.Port(rawValue: UInt16(node.port)) else {
@@ -186,35 +186,27 @@ final class NodesViewModel: ObservableObject {
                 using: .tcp
             )
             
+            var hasResumed = false
+            
+            func resumeOnce(_ value: Int?) {
+                guard !hasResumed else { return }
+                hasResumed = true
+                continuation.resume(returning: value)
+            }
+            
             connection.stateUpdateHandler = { state in
                 switch state {
                 case .ready:
                     let latency = Int(Date().timeIntervalSince(startTime) * 1000)
                     connection.cancel()
+                    resumeOnce(latency)
                     
-                    Task { @MainActor in
-                        if let index = self.nodes.firstIndex(where: { $0.id == node.id }) {
-                            self.nodes[index] = ProxyNode(
-                                id: node.id,
-                                name: node.name,
-                                type: node.type,
-                                server: node.server,
-                                port: node.port,
-                                latency: latency,
-                                isSelected: node.isSelected
-                            )
-                        }
-                    }
-                    
-                    continuation.resume(returning: latency)
-                    
-                case .failed(let error):
+                case .failed:
                     connection.cancel()
-                    print("连接失败: \(error)")
-                    continuation.resume(returning: nil)
+                    resumeOnce(nil)
                     
                 case .cancelled:
-                    continuation.resume(returning: nil)
+                    resumeOnce(nil)
                     
                 default:
                     break
@@ -224,10 +216,8 @@ final class NodesViewModel: ObservableObject {
             connection.start(queue: .global())
             
             DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
-                if connection.state != .ready && connection.state != .cancelled {
-                    connection.cancel()
-                    continuation.resume(returning: nil)
-                }
+                resumeOnce(nil)
+                connection.cancel()
             }
         }
     }
