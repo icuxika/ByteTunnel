@@ -109,7 +109,7 @@ final class NodesViewModel: ObservableObject {
         }
         
         do {
-            let apiURL = URL(string: "http://127.0.0.1:9090/proxies")!
+            let apiURL = URL(string: "http://127.0.0.1:9090/proxies/GLOBAL")!
             var request = URLRequest(url: apiURL)
             request.httpMethod = "PUT"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -173,7 +173,7 @@ final class NodesViewModel: ObservableObject {
     }
     
     private func testConnectivityDirectly(for node: ProxyNode) async -> Int? {
-        return await withCheckedContinuation { continuation in
+        return await withCheckedContinuation { (continuation: CheckedContinuation<Int?, Never>) in
             let startTime = Date()
             
             guard let port = NWEndpoint.Port(rawValue: UInt16(node.port)) else {
@@ -182,10 +182,7 @@ final class NodesViewModel: ObservableObject {
             }
             
             let connection = NWConnection(
-                to: NWEndpoint.HostPort(
-                    host: NWEndpoint.Host(node.server),
-                    port: port
-                ),
+                to: .hostPort(host: .init(node.server), port: port),
                 using: .tcp
             )
             
