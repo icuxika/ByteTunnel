@@ -13,6 +13,25 @@ final class MihomoProcessService: ObservableObject {
     
     private let maxLogEntries = 1000
     
+    var mihomoExecutablePath: URL {
+        let bundle = Bundle.main
+        
+        let possiblePaths = [
+            bundle.url(forResource: "mihomo", withExtension: nil, subdirectory: "Contents/MacOS"),
+            bundle.url(forResource: "mihomo", withExtension: nil),
+            bundle.executableURL?.deletingLastPathComponent().appendingPathComponent("mihomo"),
+            bundle.bundleURL.appendingPathComponent("Contents/MacOS/mihomo")
+        ]
+        
+        for path in possiblePaths {
+            if let path = path, FileManager.default.fileExists(atPath: path.path) {
+                return path
+            }
+        }
+        
+        return bundle.bundleURL.appendingPathComponent("Contents/MacOS/mihomo")
+    }
+    
     func setConfigPath(_ path: URL) {
         self.configPath = path
     }
@@ -20,17 +39,18 @@ final class MihomoProcessService: ObservableObject {
     func start() async {
         guard !isRunning else { return }
         
-        let executablePath = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/mihomo")
+        let executablePath = mihomoExecutablePath
         
         guard FileManager.default.fileExists(atPath: executablePath.path) else {
             addLog(level: .error, message: "mihomo 可执行文件不存在: \(executablePath.path)")
+            addLog(level: .info, message: "请将 mihomo 可执行文件放入应用包的 Contents/MacOS/ 目录")
             return
         }
         
         process = Process()
         process?.executableURL = executablePath
         
-        var arguments: [String] = []
+        var arguments: [String] = ["-d", configDirectory.path]
         if let configPath = configPath {
             arguments.append("-f")
             arguments.append(configPath.path)
@@ -53,6 +73,7 @@ final class MihomoProcessService: ObservableObject {
         
         do {
             addLog(level: .info, message: "正在启动 mihomo...")
+            addLog(level: .info, message: "可执行文件: \(executablePath.path)")
             try process?.run()
             isRunning = true
             addLog(level: .info, message: "mihomo 已启动")
@@ -69,6 +90,13 @@ final class MihomoProcessService: ObservableObject {
         self.process = nil
         isRunning = false
         addLog(level: .info, message: "mihomo 已停止")
+    }
+    
+    private var configDirectory: URL {
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+            .appendingPathComponent("ByteTunnel", isDirectory: true)
+            .appendingPathComponent("configs", isDirectory: true)
+        return appSupport
     }
     
     private func parseLogOutput(_ output: String) {

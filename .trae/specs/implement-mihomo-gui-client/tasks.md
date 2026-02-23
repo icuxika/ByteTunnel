@@ -120,10 +120,10 @@
   - [x] SubTask 22.3: 配置 Hardened Runtime 权限
 
 ## 阶段七：集成测试与优化
-- [ ] Task 23: 功能集成与测试
-  - [ ] SubTask 23.1: 验证所有功能模块集成
-  - [ ] SubTask 23.2: 修复发现的问题
-  - [ ] SubTask 23.3: 性能优化
+- [x] Task 23: 功能集成与测试
+  - [x] SubTask 23.1: 验证所有功能模块集成
+  - [x] SubTask 23.2: 修复发现的问题
+  - [x] SubTask 23.3: 性能优化
 
 # Task Dependencies
 - [Task 2] depends on [Task 1]
