@@ -68,9 +68,9 @@ final class AppState: ObservableObject {
     }
     
     private func handleConfigImported(_ configPath: URL) async {
-        if let config = await configService?.importConfig(from: configPath, activate: true) {
+        if let config = await configService?.registerExistingConfig(at: configPath, activate: true) {
             currentConfigName = config.name
-            print("订阅配置已导入并激活: \(config.name)")
+            print("订阅配置已注册并激活: \(config.name)")
         }
     }
     
