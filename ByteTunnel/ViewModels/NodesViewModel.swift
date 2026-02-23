@@ -24,14 +24,17 @@ final class NodesViewModel: ObservableObject {
     }
     
     func loadNodes() async {
+        guard let activeConfig = appState?.configService?.activeConfig else {
+            nodes = []
+            return
+        }
+        
         isLoading = true
         
-        if isConnected, let activeConfig = appState?.configService?.activeConfig {
+        if isConnected {
             await loadNodesFromAPI(configPath: activeConfig.path)
-        } else if let activeConfig = appState?.configService?.activeConfig {
-            loadNodesFromConfigFile(configPath: activeConfig.path)
         } else {
-            nodes = []
+            loadNodesFromConfigFile(configPath: activeConfig.path)
         }
         
         isLoading = false
@@ -69,10 +72,16 @@ final class NodesViewModel: ObservableObject {
                 loadedNodes.append(node)
             }
             
-            nodes = loadedNodes.sorted { $0.name < $1.name }
-            selectedNode = nodes.first { $0.isSelected }
+            if !loadedNodes.isEmpty {
+                nodes = loadedNodes.sorted { $0.name < $1.name }
+                selectedNode = nodes.first { $0.isSelected }
+                print("从 API 加载了 \(loadedNodes.count) 个节点")
+            } else {
+                print("API 返回空节点列表，回退到配置文件解析")
+                loadNodesFromConfigFile(configPath: configPath)
+            }
         } catch {
-            print("从 API 加载节点失败: \(error)")
+            print("从 API 加载节点失败: \(error)，回退到配置文件解析")
             loadNodesFromConfigFile(configPath: configPath)
         }
     }
@@ -81,6 +90,7 @@ final class NodesViewModel: ObservableObject {
         let parsedNodes = ConfigParser.parseProxies(from: configPath)
         nodes = parsedNodes
         selectedNode = nil
+        print("从配置文件加载了 \(parsedNodes.count) 个节点")
     }
     
     func selectNode(_ node: ProxyNode) async {

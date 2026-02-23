@@ -93,6 +93,9 @@ struct NodesView: View {
         }
         .onChange(of: appState.isConnected) { _, newValue in
             viewModel.isConnected = newValue
+            Task {
+                await viewModel.loadNodes()
+            }
         }
         .onChange(of: appState.currentConfigName) { _, newValue in
             if !newValue.isEmpty {
