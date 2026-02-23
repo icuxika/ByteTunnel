@@ -18,12 +18,12 @@ struct ConfigParser {
             
             if trimmedLine == "proxies:" {
                 inProxiesSection = true
-                indentLevel = line.prefix { $0 }.count
+                indentLevel = countLeadingSpaces(String(line))
                 continue
             }
             
             if inProxiesSection {
-                let currentIndent = line.prefix { $0 }.count
+                let currentIndent = countLeadingSpaces(String(line))
                 
                 if currentIndent == indentLevel && !line.contains(": ") {
                     if trimmedLine.hasSuffix(":") && !trimmedLine.hasPrefix("-") {
@@ -78,6 +78,18 @@ struct ConfigParser {
             print("读取配置文件失败: \(error)")
             return []
         }
+    }
+    
+    private static func countLeadingSpaces(_ line: String) -> Int {
+        var count = 0
+        for char in line {
+            if char == " " {
+                count += 1
+            } else {
+                break
+            }
+        }
+        return count
     }
     
     private static func createNode(from dict: [String: String]) -> ProxyNode? {
