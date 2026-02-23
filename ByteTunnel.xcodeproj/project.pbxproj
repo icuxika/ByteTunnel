@@ -27,6 +27,7 @@
 		07DDD37B2F4B518A002E61F5 /* ByteTunnel.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ByteTunnel.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		07DDD38A2F4B518C002E61F5 /* ByteTunnelTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ByteTunnelTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		07DDD3942F4B518C002E61F5 /* ByteTunnelUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ByteTunnelUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		07EEE0022F4B6000001E61F5 /* mihomo */ = {isa = PBXFileReference; lastKnownFileType = "executable.mach-o"; path = mihomo; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -76,6 +77,7 @@
 			isa = PBXGroup;
 			children = (
 				07DDD37D2F4B518A002E61F5 /* ByteTunnel */,
+				07EEE0042F4B6000001E61F5 /* Resources */,
 				07DDD38D2F4B518C002E61F5 /* ByteTunnelTests */,
 				07DDD3972F4B518C002E61F5 /* ByteTunnelUITests */,
 				07DDD37C2F4B518A002E61F5 /* Products */,
@@ -92,6 +94,14 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
+		07EEE0042F4B6000001E61F5 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				07EEE0022F4B6000001E61F5 /* mihomo */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -102,6 +112,7 @@
 				07DDD3772F4B518A002E61F5 /* Sources */,
 				07DDD3782F4B518A002E61F5 /* Frameworks */,
 				07DDD3792F4B518A002E61F5 /* Resources */,
+				07EEE0052F4B6000001E61F5 /* Copy mihomo */,
 			);
 			buildRules = (
 			);
@@ -231,6 +242,29 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		07EEE0052F4B6000001E61F5 /* Copy mihomo */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/Resources/mihomo",
+			);
+			name = "Copy mihomo";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(BUILT_PRODUCTS_DIR)/$(PRODUCT_NAME).app/Contents/MacOS/mihomo",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "cp \"${SRCROOT}/Resources/mihomo\" \"${BUILT_PRODUCTS_DIR}/${PRODUCT_NAME}.app/Contents/MacOS/mihomo\"\nchmod +x \"${BUILT_PRODUCTS_DIR}/${PRODUCT_NAME}.app/Contents/MacOS/mihomo\"\ncodesign --remove-signature \"${BUILT_PRODUCTS_DIR}/${PRODUCT_NAME}.app/Contents/MacOS/mihomo\"\ncodesign --force --sign - \"${BUILT_PRODUCTS_DIR}/${PRODUCT_NAME}.app/Contents/MacOS/mihomo\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		07DDD3772F4B518A002E61F5 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -307,7 +341,7 @@
 				DEVELOPMENT_TEAM = FG7L2ZUJ37;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GCC_DYNAMIC_NO_PIC = NO;
 				GCC_NO_COMMON_BLOCKS = YES;
@@ -371,7 +405,7 @@
 				DEVELOPMENT_TEAM = FG7L2ZUJ37;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
