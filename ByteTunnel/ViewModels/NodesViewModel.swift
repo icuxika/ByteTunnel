@@ -137,11 +137,27 @@ final class NodesViewModel: ObservableObject {
     }
     
     func testLatency(for node: ProxyNode) async -> Int? {
+        let delay: Int?
+        
         if isConnected {
-            return await testLatencyViaAPI(for: node)
+            delay = await testLatencyViaAPI(for: node)
         } else {
-            return await testConnectivityDirectly(for: node)
+            delay = await testConnectivityDirectly(for: node)
         }
+        
+        if let delay = delay, let index = nodes.firstIndex(where: { $0.id == node.id }) {
+            nodes[index] = ProxyNode(
+                id: node.id,
+                name: node.name,
+                type: node.type,
+                server: node.server,
+                port: node.port,
+                latency: delay,
+                isSelected: node.isSelected
+            )
+        }
+        
+        return delay
     }
     
     private func testLatencyViaAPI(for node: ProxyNode) async -> Int? {
