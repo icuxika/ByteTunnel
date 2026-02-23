@@ -53,6 +53,9 @@ struct ConfigsView: View {
                                 await viewModel.activateConfig(c)
                             }
                         },
+                        onEdit: { c in
+                            viewModel.openEditor(for: c)
+                        },
                         onDelete: { c in
                             Task {
                                 await viewModel.deleteConfig(c)
@@ -66,6 +69,9 @@ struct ConfigsView: View {
         .sheet(isPresented: $viewModel.showImportSheet) {
             ImportConfigSheet(viewModel: viewModel)
         }
+        .sheet(isPresented: $viewModel.showEditorSheet) {
+            ConfigEditorSheet(viewModel: viewModel)
+        }
         .onAppear {
             viewModel.appState = appState
             viewModel.loadConfigs()
@@ -77,6 +83,7 @@ struct ConfigRowView: View {
     let config: ProxyConfig
     let isActive: Bool
     let onActivate: (ProxyConfig) -> Void
+    let onEdit: (ProxyConfig) -> Void
     let onDelete: (ProxyConfig) -> Void
     
     var body: some View {
@@ -115,6 +122,11 @@ struct ConfigRowView: View {
             Spacer()
             
             HStack(spacing: 8) {
+                Button(action: { onEdit(config) }) {
+                    Image(systemName: "pencil")
+                }
+                .buttonStyle(.borderless)
+                
                 Button(action: { onActivate(config) }) {
                     Image(systemName: "checkmark")
                 }
@@ -196,6 +208,54 @@ struct ImportConfigSheet: View {
         }
         .padding()
         .frame(width: 400)
+    }
+}
+
+struct ConfigEditorSheet: View {
+    @ObservedObject var viewModel: ConfigsViewModel
+    @Environment(\.dismiss) var dismiss
+    @State private var hasUnsavedChanges: Bool = false
+    
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("编辑配置: \(viewModel.editingConfig?.name ?? "")")
+                    .font(.headline)
+                
+                Spacer()
+                
+                if viewModel.isSaving {
+                    ProgressView()
+                        .scaleEffect(0.5)
+                }
+                
+                Button("取消") {
+                    viewModel.closeEditor()
+                }
+                .keyboardShortcut(.cancelAction)
+                
+                Button("保存") {
+                    Task {
+                        let success = await viewModel.saveConfigContent()
+                        if success {
+                            viewModel.closeEditor()
+                        }
+                    }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(viewModel.isSaving)
+            }
+            .padding()
+            .background(Color(NSColor.windowBackgroundColor))
+            
+            Divider()
+            
+            TextEditor(text: $viewModel.configContent)
+                .font(.system(.body, design: .monospaced))
+                .padding(8)
+                .background(Color(NSColor.textBackgroundColor))
+        }
+        .frame(width: 700, height: 500)
     }
 }
 

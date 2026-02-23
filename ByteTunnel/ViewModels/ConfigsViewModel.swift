@@ -10,7 +10,11 @@ final class ConfigsViewModel: ObservableObject {
     var activeConfig: ProxyConfig?
     var isLoading: Bool = false
     var showImportSheet: Bool = false
+    var showEditorSheet: Bool = false
     var importUrl: String = ""
+    var editingConfig: ProxyConfig?
+    var configContent: String = ""
+    var isSaving: Bool = false
     
     func loadConfigs() {
         configs = appState?.configService?.configs ?? []
@@ -58,5 +62,49 @@ final class ConfigsViewModel: ObservableObject {
     
     func reloadConfig() async {
         await appState?.configService?.reloadConfig()
+    }
+    
+    func openEditor(for config: ProxyConfig) {
+        editingConfig = config
+        loadConfigContent()
+        showEditorSheet = true
+    }
+    
+    func loadConfigContent() {
+        guard let config = editingConfig else { return }
+        
+        do {
+            configContent = try String(contentsOf: config.path, encoding: .utf8)
+        } catch {
+            print("加载配置文件失败: \(error)")
+            configContent = ""
+        }
+    }
+    
+    func saveConfigContent() async -> Bool {
+        guard let config = editingConfig else { return false }
+        
+        isSaving = true
+        
+        do {
+            try configContent.write(to: config.path, atomically: true, encoding: .utf8)
+            
+            if appState?.configService?.activeConfig?.id == config.id {
+                await reloadConfig()
+            }
+            
+            isSaving = false
+            return true
+        } catch {
+            print("保存配置文件失败: \(error)")
+            isSaving = false
+            return false
+        }
+    }
+    
+    func closeEditor() {
+        showEditorSheet = false
+        editingConfig = nil
+        configContent = ""
     }
 }
