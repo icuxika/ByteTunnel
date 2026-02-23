@@ -53,7 +53,7 @@ final class ConfigService: ObservableObject {
         }
     }
     
-    func registerExistingConfig(at path: URL, activate: Bool = false) async -> ProxyConfig? {
+    func registerSubscriptionConfig(at path: URL, activate: Bool = false) async -> ProxyConfig? {
         guard FileManager.default.fileExists(atPath: path.path) else {
             print("配置文件不存在: \(path.path)")
             return nil
@@ -67,6 +67,7 @@ final class ConfigService: ObservableObject {
                 name: fileName,
                 path: path,
                 isActive: false,
+                isFromSubscription: true,
                 fileSize: attrs[.size] as? Int64,
                 modifiedAt: attrs[.modificationDate] as? Date
             )
@@ -83,6 +84,7 @@ final class ConfigService: ObservableObject {
             }
             
             if let existingIndex = configs.firstIndex(where: { $0.path == path }) {
+                config.id = configs[existingIndex].id
                 configs[existingIndex] = config
             } else {
                 configs.append(config)
@@ -94,7 +96,7 @@ final class ConfigService: ObservableObject {
                 onConfigActivated?(config)
             }
             
-            print("配置已注册: \(path.path)")
+            print("订阅配置已注册: \(path.path)")
             return config
         } catch {
             print("注册配置失败: \(error)")
@@ -105,15 +107,21 @@ final class ConfigService: ObservableObject {
     func importConfig(from url: URL, activate: Bool = false) async -> ProxyConfig? {
         do {
             let fileName = url.lastPathComponent.isEmpty ? "config.yaml" : url.lastPathComponent
-            let destPath = configsDirectory.appendingPathComponent(fileName)
+            var destPath = configsDirectory.appendingPathComponent(fileName)
             
             if url.isFileURL {
                 if url.path == destPath.path {
-                    return await registerExistingConfig(at: url, activate: activate)
+                    return await registerStandaloneConfig(at: url, activate: activate)
                 }
                 
                 if FileManager.default.fileExists(atPath: destPath.path) {
-                    try FileManager.default.removeItem(at: destPath)
+                    var counter = 1
+                    let baseName = fileName.replacingOccurrences(of: ".yaml", with: "").replacingOccurrences(of: ".yml", with: "")
+                    while FileManager.default.fileExists(atPath: destPath.path) {
+                        let newName = "\(baseName)_\(counter).yaml"
+                        destPath = configsDirectory.appendingPathComponent(newName)
+                        counter += 1
+                    }
                 }
                 try FileManager.default.copyItem(at: url, to: destPath)
             } else {
@@ -126,12 +134,73 @@ final class ConfigService: ObservableObject {
                     print("下载配置失败: 无效响应")
                     return nil
                 }
+                
+                if FileManager.default.fileExists(atPath: destPath.path) {
+                    var counter = 1
+                    let baseName = fileName.replacingOccurrences(of: ".yaml", with: "").replacingOccurrences(of: ".yml", with: "")
+                    while FileManager.default.fileExists(atPath: destPath.path) {
+                        let newName = "\(baseName)_\(counter).yaml"
+                        destPath = configsDirectory.appendingPathComponent(newName)
+                        counter += 1
+                    }
+                }
                 try data.write(to: destPath)
             }
             
-            return await registerExistingConfig(at: destPath, activate: activate)
+            return await registerStandaloneConfig(at: destPath, activate: activate)
         } catch {
             print("导入配置失败: \(error)")
+            return nil
+        }
+    }
+    
+    func registerStandaloneConfig(at path: URL, activate: Bool = false) async -> ProxyConfig? {
+        guard FileManager.default.fileExists(atPath: path.path) else {
+            print("配置文件不存在: \(path.path)")
+            return nil
+        }
+        
+        do {
+            let attrs = try FileManager.default.attributesOfItem(atPath: path.path)
+            let fileName = path.lastPathComponent
+            
+            var config = ProxyConfig(
+                name: fileName,
+                path: path,
+                isActive: false,
+                isFromSubscription: false,
+                fileSize: attrs[.size] as? Int64,
+                modifiedAt: attrs[.modificationDate] as? Date
+            )
+            
+            let shouldActivate = activate || configs.isEmpty
+            if shouldActivate {
+                config.isActive = true
+                configs = configs.map { c in
+                    var updated = c
+                    updated.isActive = false
+                    return updated
+                }
+                activeConfig = config
+            }
+            
+            if let existingIndex = configs.firstIndex(where: { $0.path == path }) {
+                config.id = configs[existingIndex].id
+                configs[existingIndex] = config
+            } else {
+                configs.append(config)
+            }
+            
+            await saveConfigs()
+            
+            if shouldActivate {
+                onConfigActivated?(config)
+            }
+            
+            print("独立配置已注册: \(path.path)")
+            return config
+        } catch {
+            print("注册配置失败: \(error)")
             return nil
         }
     }

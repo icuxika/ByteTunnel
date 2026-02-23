@@ -1,18 +1,20 @@
 import Foundation
 
 struct ProxyConfig: Identifiable, Hashable, Codable {
-    let id: UUID
+    var id: UUID
     var name: String
     var path: URL
     var isActive: Bool
+    var isFromSubscription: Bool
     var fileSize: Int64?
     var modifiedAt: Date?
     
-    init(id: UUID = UUID(), name: String, path: URL, isActive: Bool = false, fileSize: Int64? = nil, modifiedAt: Date? = nil) {
+    init(id: UUID = UUID(), name: String, path: URL, isActive: Bool = false, isFromSubscription: Bool = false, fileSize: Int64? = nil, modifiedAt: Date? = nil) {
         self.id = id
         self.name = name
         self.path = path
         self.isActive = isActive
+        self.isFromSubscription = isFromSubscription
         self.fileSize = fileSize
         self.modifiedAt = modifiedAt
     }
@@ -33,7 +35,7 @@ struct ProxyConfig: Identifiable, Hashable, Codable {
     }
     
     enum CodingKeys: String, CodingKey {
-        case id, name, path, isActive, fileSize, modifiedAt
+        case id, name, path, isActive, isFromSubscription, fileSize, modifiedAt
     }
     
     init(from decoder: Decoder) throws {
@@ -42,6 +44,7 @@ struct ProxyConfig: Identifiable, Hashable, Codable {
         name = try container.decode(String.self, forKey: .name)
         path = try container.decode(URL.self, forKey: .path)
         isActive = try container.decode(Bool.self, forKey: .isActive)
+        isFromSubscription = try container.decodeIfPresent(Bool.self, forKey: .isFromSubscription) ?? false
         fileSize = try container.decodeIfPresent(Int64.self, forKey: .fileSize)
         modifiedAt = try container.decodeIfPresent(Date.self, forKey: .modifiedAt)
     }
@@ -52,6 +55,7 @@ struct ProxyConfig: Identifiable, Hashable, Codable {
         try container.encode(name, forKey: .name)
         try container.encode(path, forKey: .path)
         try container.encode(isActive, forKey: .isActive)
+        try container.encode(isFromSubscription, forKey: .isFromSubscription)
         try container.encodeIfPresent(fileSize, forKey: .fileSize)
         try container.encodeIfPresent(modifiedAt, forKey: .modifiedAt)
     }

@@ -104,6 +104,22 @@ struct ConfigRowView: View {
                             .background(Color.green.opacity(0.2))
                             .cornerRadius(4)
                     }
+                    
+                    if config.isFromSubscription {
+                        Text("订阅")
+                            .font(.caption)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.orange.opacity(0.2))
+                            .cornerRadius(4)
+                    } else {
+                        Text("本地")
+                            .font(.caption)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.purple.opacity(0.2))
+                            .cornerRadius(4)
+                    }
                 }
                 
                 Text(config.path.path)
@@ -126,12 +142,14 @@ struct ConfigRowView: View {
                     Image(systemName: "pencil")
                 }
                 .buttonStyle(.borderless)
+                .help("编辑配置")
                 
                 Button(action: { onActivate(config) }) {
                     Image(systemName: "checkmark")
                 }
                 .buttonStyle(.borderless)
                 .disabled(isActive)
+                .help("激活配置")
                 
                 Button(action: { onDelete(config) }) {
                     Image(systemName: "trash")
@@ -139,6 +157,7 @@ struct ConfigRowView: View {
                 }
                 .buttonStyle(.borderless)
                 .disabled(isActive)
+                .help("删除配置")
             }
         }
         .padding(.vertical, 4)
@@ -214,13 +233,20 @@ struct ImportConfigSheet: View {
 struct ConfigEditorSheet: View {
     @ObservedObject var viewModel: ConfigsViewModel
     @Environment(\.dismiss) var dismiss
-    @State private var hasUnsavedChanges: Bool = false
     
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("编辑配置: \(viewModel.editingConfig?.name ?? "")")
-                    .font(.headline)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("编辑配置: \(viewModel.editingConfig?.name ?? "")")
+                        .font(.headline)
+                    
+                    if let config = viewModel.editingConfig, config.isFromSubscription {
+                        Text("此配置来自订阅，更新订阅后修改会被覆盖")
+                            .font(.caption)
+                            .foregroundColor(.orange)
+                    }
+                }
                 
                 Spacer()
                 
