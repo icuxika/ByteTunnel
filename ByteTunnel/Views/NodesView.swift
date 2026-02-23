@@ -28,21 +28,19 @@ struct NodesView: View {
                     Label("刷新", systemImage: "arrow.clockwise")
                 }
                 
-                if appState.isConnected {
-                    Button(action: {
-                        Task {
-                            await viewModel.testAllLatency()
-                        }
-                    }) {
-                        if viewModel.isTestingLatency {
-                            ProgressView()
-                                .frame(width: 16, height: 16)
-                        } else {
-                            Label("测试延迟", systemImage: "speedometer")
-                        }
+                Button(action: {
+                    Task {
+                        await viewModel.testAllLatency()
                     }
-                    .disabled(viewModel.isTestingLatency)
+                }) {
+                    if viewModel.isTestingLatency {
+                        ProgressView()
+                            .frame(width: 16, height: 16)
+                    } else {
+                        Label("测试延迟", systemImage: "speedometer")
+                    }
                 }
+                .disabled(viewModel.isTestingLatency)
             }
             .padding()
             .background(Color(NSColor.windowBackgroundColor))
@@ -161,18 +159,16 @@ struct NodeRowView: View {
                         .frame(width: 60, alignment: .trailing)
                 }
                 
-                if isConnected {
-                    Button(action: { onTestLatency(node) }) {
-                        if isTesting {
-                            ProgressView()
-                                .frame(width: 12, height: 12)
-                        } else {
-                            Image(systemName: "speedometer")
-                        }
+                Button(action: { onTestLatency(node) }) {
+                    if isTesting {
+                        ProgressView()
+                            .frame(width: 12, height: 12)
+                    } else {
+                        Image(systemName: "speedometer")
                     }
-                    .buttonStyle(.borderless)
-                    .disabled(isTesting)
                 }
+                .buttonStyle(.borderless)
+                .disabled(isTesting)
                 
                 Button(action: { onSelect(node) }) {
                     Image(systemName: "checkmark")

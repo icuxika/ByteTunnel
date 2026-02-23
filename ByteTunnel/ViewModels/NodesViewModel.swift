@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import Network
 
 @MainActor
 @Observable
@@ -55,8 +56,10 @@ final class NodesViewModel: ObservableObject {
                       let server = info["server"] as? String,
                       let port = info["port"] as? Int else { continue }
                 
-                let latency = info["history"] as? [[String: Any]]
-                let lastDelay = latency?.last?["delay"] as? Int
+                var latency: Int? = nil
+                if let history = info["history"] as? [[String: Any]] {
+                    latency = history.last?["delay"] as? Int
+                }
                 
                 let isSelected = (info["now"] as? String) != nil
                 
@@ -65,7 +68,7 @@ final class NodesViewModel: ObservableObject {
                     type: type,
                     server: server,
                     port: port,
-                    latency: lastDelay,
+                    latency: latency,
                     isSelected: isSelected
                 )
                 
@@ -73,11 +76,9 @@ final class NodesViewModel: ObservableObject {
             }
             
             if !loadedNodes.isEmpty {
-                nodes = loadedNodes.sorted { $0.name < $1.name }
-                selectedNode = nodes.first { $0.isSelected }
-                print("从 API 加载了 \(loadedNodes.count) 个节点")
+                nodes = loadedNodes
+                selectedNode = loadedNodes.first { $0.isSelected }
             } else {
-                print("API 返回空节点列表，回退到配置文件解析")
                 loadNodesFromConfigFile(configPath: configPath)
             }
         } catch {
@@ -108,7 +109,7 @@ final class NodesViewModel: ObservableObject {
         }
         
         do {
-            let apiURL = URL(string: "http://127.0.0.1:9090/proxies/GLOBAL")!
+            let apiURL = URL(string: "http://127.0.0.1:9090/proxies")!
             var request = URLRequest(url: apiURL)
             request.httpMethod = "PUT"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -136,11 +137,14 @@ final class NodesViewModel: ObservableObject {
     }
     
     func testLatency(for node: ProxyNode) async -> Int? {
-        guard isConnected else {
-            print("mihomo 未运行，无法测试延迟")
-            return nil
+        if isConnected {
+            return await testLatencyViaAPI(for: node)
+        } else {
+            return await testConnectivityDirectly(for: node)
         }
-        
+    }
+    
+    private func testLatencyViaAPI(for node: ProxyNode) async -> Int? {
         do {
             let encodedName = node.name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? node.name
             let apiURL = URL(string: "http://127.0.0.1:9090/proxies/\(encodedName)/delay?timeout=5000&url=https://www.gstatic.com/generate_204")!
@@ -168,12 +172,70 @@ final class NodesViewModel: ObservableObject {
         }
     }
     
-    func testAllLatency() async {
-        guard isConnected else {
-            print("mihomo 未运行，无法测试延迟")
-            return
+    private func testConnectivityDirectly(for node: ProxyNode) async -> Int? {
+        return await withCheckedContinuation { continuation in
+            let startTime = Date()
+            
+            guard let port = NWEndpoint.Port(rawValue: UInt16(node.port)) else {
+                continuation.resume(returning: nil)
+                return
+            }
+            
+            let connection = NWConnection(
+                to: NWEndpoint.HostPort(
+                    host: NWEndpoint.Host(node.server),
+                    port: port
+                ),
+                using: .tcp
+            )
+            
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    let latency = Int(Date().timeIntervalSince(startTime) * 1000)
+                    connection.cancel()
+                    
+                    Task { @MainActor in
+                        if let index = self.nodes.firstIndex(where: { $0.id == node.id }) {
+                            self.nodes[index] = ProxyNode(
+                                id: node.id,
+                                name: node.name,
+                                type: node.type,
+                                server: node.server,
+                                port: node.port,
+                                latency: latency,
+                                isSelected: node.isSelected
+                            )
+                        }
+                    }
+                    
+                    continuation.resume(returning: latency)
+                    
+                case .failed(let error):
+                    connection.cancel()
+                    print("连接失败: \(error)")
+                    continuation.resume(returning: nil)
+                    
+                case .cancelled:
+                    continuation.resume(returning: nil)
+                    
+                default:
+                    break
+                }
+            }
+            
+            connection.start(queue: .global())
+            
+            DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
+                if connection.state != .ready && connection.state != .cancelled {
+                    connection.cancel()
+                    continuation.resume(returning: nil)
+                }
+            }
         }
-        
+    }
+    
+    func testAllLatency() async {
         isTestingLatency = true
         
         await withTaskGroup(of: Void.self) { group in

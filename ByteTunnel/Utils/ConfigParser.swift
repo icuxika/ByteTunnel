@@ -30,7 +30,7 @@ struct ConfigParser {
                     currentProxy = [:]
                     
                     let nameValue = extractValue(from: trimmedLine, key: "name")
-                    currentProxy["name"] = nameValue
+                    currentProxy["name"] = decodeUnicodeEscapes(nameValue)
                 } else if trimmedLine.hasPrefix("type:") {
                     let value = extractSimpleValue(from: trimmedLine, key: "type")
                     currentProxy["type"] = value
@@ -70,6 +70,43 @@ struct ConfigParser {
             print("读取配置文件失败: \(error)")
             return []
         }
+    }
+    
+    private static func decodeUnicodeEscapes(_ string: String) -> String {
+        var result = string
+        
+        let pattern = "\\\\U([0-9A-Fa-f]{1,8})"
+        
+        while let range = result.range(of: pattern, options: .regularExpression) {
+            let escapeSequence = String(result[range])
+            let hexCode = escapeSequence
+                .replacingOccurrences(of: "\\U", with: "")
+            
+            if let codePoint = UInt32(hexCode, radix: 16),
+               let scalar = UnicodeScalar(codePoint) {
+                result.replaceSubrange(range, with: String(scalar))
+            } else {
+                break
+            }
+        }
+        
+        result = result.replacingOccurrences(of: "\\u{", with: "\\U", options: .regularExpression)
+        
+        let lowerPattern = "\\\\u([0-9A-Fa-f]{4})"
+        while let range = result.range(of: lowerPattern, options: .regularExpression) {
+            let escapeSequence = String(result[range])
+            let hexCode = escapeSequence
+                .replacingOccurrences(of: "\\u", with: "")
+            
+            if let codePoint = UInt32(hexCode, radix: 16),
+               let scalar = UnicodeScalar(codePoint) {
+                result.replaceSubrange(range, with: String(scalar))
+            } else {
+                break
+            }
+        }
+        
+        return result
     }
     
     private static func createNode(from dict: [String: String]) -> ProxyNode? {
