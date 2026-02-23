@@ -10,6 +10,8 @@ final class ConfigService: ObservableObject {
     private let configsDirectory: URL
     private let configsFileName = "configs.json"
     
+    var onConfigActivated: ((ProxyConfig) -> Void)?
+    
     init() {
         configsDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
             .appendingPathComponent("ByteTunnel", isDirectory: true)
@@ -51,20 +53,31 @@ final class ConfigService: ObservableObject {
         }
     }
     
-    func importConfig(from url: URL) async -> Bool {
+    func importConfig(from url: URL, activate: Bool = false) async -> ProxyConfig? {
         do {
-            let fileName = url.lastPathComponent
+            let fileName = url.lastPathComponent.isEmpty ? "config.yaml" : url.lastPathComponent
             let destPath = configsDirectory.appendingPathComponent(fileName)
             
             if url.isFileURL {
+                if FileManager.default.fileExists(atPath: destPath.path) {
+                    try FileManager.default.removeItem(at: destPath)
+                }
                 try FileManager.default.copyItem(at: url, to: destPath)
             } else {
-                let data = try Data(contentsOf: url)
+                var request = URLRequest(url: url)
+                request.timeoutInterval = 30
+                let (data, response) = try await URLSession.shared.data(for: request)
+                
+                guard let httpResponse = response as? HTTPURLResponse,
+                      httpResponse.statusCode == 200 else {
+                    print("下载配置失败: 无效响应")
+                    return nil
+                }
                 try data.write(to: destPath)
             }
             
             let attrs = try FileManager.default.attributesOfItem(atPath: destPath.path)
-            let config = ProxyConfig(
+            var config = ProxyConfig(
                 name: fileName,
                 path: destPath,
                 isActive: false,
@@ -72,12 +85,34 @@ final class ConfigService: ObservableObject {
                 modifiedAt: attrs[.modificationDate] as? Date
             )
             
-            configs.append(config)
+            let shouldActivate = activate || configs.isEmpty
+            if shouldActivate {
+                config.isActive = true
+                configs = configs.map { c in
+                    var updated = c
+                    updated.isActive = false
+                    return updated
+                }
+                activeConfig = config
+            }
+            
+            if let existingIndex = configs.firstIndex(where: { $0.path == destPath }) {
+                configs[existingIndex] = config
+            } else {
+                configs.append(config)
+            }
+            
             await saveConfigs()
-            return true
+            
+            if shouldActivate {
+                onConfigActivated?(config)
+            }
+            
+            print("配置已导入: \(destPath.path)")
+            return config
         } catch {
             print("导入配置失败: \(error)")
-            return false
+            return nil
         }
     }
     
@@ -87,8 +122,10 @@ final class ConfigService: ObservableObject {
             updated.isActive = c.id == config.id
             return updated
         }
-        activeConfig = config
+        activeConfig = configs.first { $0.id == config.id }
         await saveConfigs()
+        onConfigActivated?(config)
+        print("已激活配置: \(config.name)")
     }
     
     func deleteConfig(_ config: ProxyConfig) async {
@@ -98,10 +135,16 @@ final class ConfigService: ObservableObject {
             print("删除配置文件失败: \(error)")
         }
         
+        let wasActive = config.isActive
         configs.removeAll { $0.id == config.id }
-        if activeConfig?.id == config.id {
+        
+        if wasActive {
             activeConfig = nil
+            if let firstConfig = configs.first {
+                await activateConfig(firstConfig)
+            }
         }
+        
         await saveConfigs()
     }
     

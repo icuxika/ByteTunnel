@@ -7,11 +7,15 @@ final class SubscriptionService: ObservableObject {
     var subscriptions: [Subscription] = []
     
     private let subscriptionsFile: URL
+    private let configsDirectory: URL
+    
+    var onConfigImported: ((URL) -> Void)?
     
     init() {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
             .appendingPathComponent("ByteTunnel", isDirectory: true)
         subscriptionsFile = appSupport.appendingPathComponent("subscriptions.json")
+        configsDirectory = appSupport.appendingPathComponent("configs", isDirectory: true)
         
         Task {
             await loadSubscriptions()
@@ -40,21 +44,25 @@ final class SubscriptionService: ObservableObject {
         }
     }
     
-    func addSubscription(name: String, url: String) async -> Bool {
+    func addSubscription(name: String, url: String) async -> URL? {
         var subscription = Subscription(name: name, url: url)
         
-        let success = await updateSubscription(&subscription)
-        if success {
-            subscriptions.append(subscription)
-            await saveSubscriptions()
+        guard let configPath = await updateSubscription(&subscription) else {
+            return nil
         }
-        return success
+        
+        subscriptions.append(subscription)
+        await saveSubscriptions()
+        
+        onConfigImported?(configPath)
+        
+        return configPath
     }
     
-    func updateSubscription(_ subscription: inout Subscription) async -> Bool {
+    func updateSubscription(_ subscription: inout Subscription) async -> URL? {
         guard let url = URL(string: subscription.url) else {
             print("无效的订阅 URL")
-            return false
+            return nil
         }
         
         do {
@@ -66,43 +74,50 @@ final class SubscriptionService: ObservableObject {
             guard let httpResponse = response as? HTTPURLResponse,
                   httpResponse.statusCode == 200 else {
                 print("订阅更新失败: 无效响应")
-                return false
+                return nil
             }
             
-            let configsDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-                .appendingPathComponent("ByteTunnel", isDirectory: true)
-                .appendingPathComponent("configs", isDirectory: true)
-            
-            try FileManager.default.createDirectory(at: configsDir, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: configsDirectory, withIntermediateDirectories: true)
             
             let fileName = "\(subscription.name.replacingOccurrences(of: " ", with: "_")).yaml"
-            let configPath = configsDir.appendingPathComponent(fileName)
+            let configPath = configsDirectory.appendingPathComponent(fileName)
             try data.write(to: configPath)
             
             subscription.updatedAt = Date()
-            return true
+            
+            print("订阅配置已保存到: \(configPath.path)")
+            return configPath
         } catch {
             print("更新订阅失败: \(error)")
-            return false
+            return nil
         }
     }
     
     func deleteSubscription(_ subscription: Subscription) async {
+        let fileName = "\(subscription.name.replacingOccurrences(of: " ", with: "_")).yaml"
+        let configPath = configsDirectory.appendingPathComponent(fileName)
+        
+        try? FileManager.default.removeItem(at: configPath)
+        
         subscriptions.removeAll { $0.id == subscription.id }
         await saveSubscriptions()
     }
     
-    func refreshSubscription(_ subscription: Subscription) async -> Bool {
+    func refreshSubscription(_ subscription: Subscription) async -> URL? {
         guard let index = subscriptions.firstIndex(where: { $0.id == subscription.id }) else {
-            return false
+            return nil
         }
         
         var updated = subscription
-        let success = await updateSubscription(&updated)
-        if success {
-            subscriptions[index] = updated
-            await saveSubscriptions()
+        guard let configPath = await updateSubscription(&updated) else {
+            return nil
         }
-        return success
+        
+        subscriptions[index] = updated
+        await saveSubscriptions()
+        
+        onConfigImported?(configPath)
+        
+        return configPath
     }
 }

@@ -19,26 +19,30 @@ final class ConfigsViewModel: ObservableObject {
     
     func importConfig(from url: URL) async -> Bool {
         isLoading = true
-        let success = await appState?.configService?.importConfig(from: url) ?? false
-        if success {
+        let config = await appState?.configService?.importConfig(from: url)
+        if config != nil {
             loadConfigs()
+            isLoading = false
+            return true
         }
         isLoading = false
-        return success
+        return false
     }
     
     func importConfigFromUrl() async -> Bool {
         guard let url = URL(string: importUrl) else { return false }
         
         isLoading = true
-        let success = await appState?.configService?.importConfig(from: url) ?? false
-        if success {
+        let config = await appState?.configService?.importConfig(from: url)
+        if config != nil {
             importUrl = ""
             showImportSheet = false
             loadConfigs()
+            isLoading = false
+            return true
         }
         isLoading = false
-        return success
+        return false
     }
     
     func activateConfig(_ config: ProxyConfig) async {

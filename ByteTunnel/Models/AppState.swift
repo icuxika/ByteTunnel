@@ -32,7 +32,22 @@ final class AppState: ObservableObject {
         tunService = TunService()
         launchAtLoginService = LaunchAtLoginService()
         
+        setupCallbacks()
         bindServices()
+    }
+    
+    private func setupCallbacks() {
+        subscriptionService?.onConfigImported = { [weak self] configPath in
+            Task { [weak self] in
+                await self?.handleConfigImported(configPath)
+            }
+        }
+        
+        configService?.onConfigActivated = { [weak self] config in
+            Task { [weak self] in
+                await self?.handleConfigActivated(config)
+            }
+        }
     }
     
     private func bindServices() {
@@ -52,7 +67,31 @@ final class AppState: ObservableObject {
         }
     }
     
+    private func handleConfigImported(_ configPath: URL) async {
+        if let config = await configService?.importConfig(from: configPath, activate: true) {
+            currentConfigName = config.name
+            print("订阅配置已导入并激活: \(config.name)")
+        }
+    }
+    
+    private func handleConfigActivated(_ config: ProxyConfig) async {
+        currentConfigName = config.name
+        mihomoProcessService?.setConfigPath(config.path)
+        
+        if isConnected {
+            await mihomoProcessService?.stop()
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            await mihomoProcessService?.start()
+            isConnected = mihomoProcessService?.isRunning ?? false
+        }
+    }
+    
     func startMihomo() async {
+        if let activeConfig = configService?.activeConfig {
+            mihomoProcessService?.setConfigPath(activeConfig.path)
+            currentConfigName = activeConfig.name
+        }
+        
         await mihomoProcessService?.start()
         isConnected = mihomoProcessService?.isRunning ?? false
     }
@@ -60,6 +99,12 @@ final class AppState: ObservableObject {
     func stopMihomo() async {
         await mihomoProcessService?.stop()
         isConnected = mihomoProcessService?.isRunning ?? false
+    }
+    
+    func restartMihomo() async {
+        await stopMihomo()
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        await startMihomo()
     }
     
     func toggleSystemProxy() async {

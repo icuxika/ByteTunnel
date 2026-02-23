@@ -4,7 +4,7 @@ import Combine
 @MainActor
 @Observable
 final class SubscriptionsViewModel: ObservableObject {
-    var appState: AppState?
+    @ObservationIgnored var appState: AppState?
     
     var subscriptions: [Subscription] = []
     var isLoading: Bool = false
@@ -23,26 +23,31 @@ final class SubscriptionsViewModel: ObservableObject {
             return false
         }
         
-        let success = await appState?.subscriptionService?.addSubscription(
+        isLoading = true
+        
+        if let configPath = await appState?.subscriptionService?.addSubscription(
             name: newSubscriptionName,
             url: newSubscriptionUrl
-        ) ?? false
-        
-        if success {
+        ) {
             newSubscriptionName = ""
             newSubscriptionUrl = ""
             showAddSheet = false
             loadSubscriptions()
+            isLoading = false
+            return true
         }
         
-        return success
+        isLoading = false
+        return false
     }
     
     func updateSubscription(_ subscription: Subscription) async -> Bool {
-        let success = await appState?.subscriptionService?.refreshSubscription(subscription) ?? false
+        isLoading = true
+        let success = await appState?.subscriptionService?.refreshSubscription(subscription) != nil
         if success {
             loadSubscriptions()
         }
+        isLoading = false
         return success
     }
     
@@ -57,11 +62,12 @@ final class SubscriptionsViewModel: ObservableObject {
         await withTaskGroup(of: Void.self) { group in
             for subscription in subscriptions {
                 group.addTask {
-                    _ = await self.updateSubscription(subscription)
+                    _ = await self.appState?.subscriptionService?.refreshSubscription(subscription)
                 }
             }
         }
         
+        loadSubscriptions()
         isLoading = false
     }
 }
