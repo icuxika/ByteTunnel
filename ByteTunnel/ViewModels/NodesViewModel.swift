@@ -9,6 +9,7 @@ final class NodesViewModel: ObservableObject {
     var nodes: [ProxyNode] = []
     var selectedNode: ProxyNode?
     var isLoading: Bool = false
+    var isTestingLatency: Bool = false
     var searchText: String = ""
     var isConnected: Bool = false
     
@@ -131,7 +132,8 @@ final class NodesViewModel: ObservableObject {
         }
         
         do {
-            let apiURL = URL(string: "http://127.0.0.1:9090/proxies/\(node.name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? node.name)/delay?timeout=5000&url=https://www.gstatic.com/generate_204")!
+            let encodedName = node.name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? node.name
+            let apiURL = URL(string: "http://127.0.0.1:9090/proxies/\(encodedName)/delay?timeout=5000&url=https://www.gstatic.com/generate_204")!
             let (data, _) = try await URLSession.shared.data(from: apiURL)
             
             let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
@@ -162,6 +164,8 @@ final class NodesViewModel: ObservableObject {
             return
         }
         
+        isTestingLatency = true
+        
         await withTaskGroup(of: Void.self) { group in
             for node in nodes {
                 group.addTask {
@@ -169,5 +173,7 @@ final class NodesViewModel: ObservableObject {
                 }
             }
         }
+        
+        isTestingLatency = false
     }
 }

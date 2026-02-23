@@ -34,8 +34,14 @@ struct NodesView: View {
                             await viewModel.testAllLatency()
                         }
                     }) {
-                        Label("测试延迟", systemImage: "speedometer")
+                        if viewModel.isTestingLatency {
+                            ProgressView()
+                                .frame(width: 16, height: 16)
+                        } else {
+                            Label("测试延迟", systemImage: "speedometer")
+                        }
                     }
+                    .disabled(viewModel.isTestingLatency)
                 }
             }
             .padding()
@@ -61,6 +67,7 @@ struct NodesView: View {
                     NodeRowView(
                         node: node,
                         isConnected: appState.isConnected,
+                        isTesting: viewModel.isTestingLatency,
                         onSelect: { selectedNode in
                             Task {
                                 await viewModel.selectNode(selectedNode)
@@ -101,6 +108,7 @@ struct NodesView: View {
 struct NodeRowView: View {
     let node: ProxyNode
     let isConnected: Bool
+    let isTesting: Bool
     let onSelect: (ProxyNode) -> Void
     let onTestLatency: (ProxyNode) -> Void
     
@@ -131,22 +139,36 @@ struct NodeRowView: View {
             
             HStack(spacing: 8) {
                 if let latency = node.latency {
-                Text("\(latency)ms")
-                    .font(.caption)
-                    .foregroundColor(latencyColor(for: latency))
-                    .frame(width: 50, alignment: .trailing)
-            } else {
-                Text("-")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .frame(width: 50, alignment: .trailing)
-            }
+                    HStack(spacing: 2) {
+                        Image(systemName: latencyIcon(for: latency))
+                            .foregroundColor(latencyColor(for: latency))
+                        Text("\(latency)ms")
+                            .font(.caption)
+                            .foregroundColor(latencyColor(for: latency))
+                    }
+                    .frame(width: 60, alignment: .trailing)
+                } else if isTesting {
+                    ProgressView()
+                        .frame(width: 12, height: 12)
+                        .frame(width: 60, alignment: .trailing)
+                } else {
+                    Text("-")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .frame(width: 60, alignment: .trailing)
+                }
                 
                 if isConnected {
                     Button(action: { onTestLatency(node) }) {
-                        Image(systemName: "speedometer")
+                        if isTesting {
+                            ProgressView()
+                                .frame(width: 12, height: 12)
+                        } else {
+                            Image(systemName: "speedometer")
+                        }
                     }
                     .buttonStyle(.borderless)
+                    .disabled(isTesting)
                 }
                 
                 Button(action: { onSelect(node) }) {
@@ -167,6 +189,12 @@ struct NodeRowView: View {
         if latency < 100 { return .green }
         if latency < 300 { return .orange }
         return .red
+    }
+    
+    private func latencyIcon(for latency: Int) -> String {
+        if latency < 100 { return "bolt.fill" }
+        if latency < 300 { return "antenna.radiowaves.left.and.right" }
+        return "antenna.radiowaves.left.and.right"
     }
 }
 
