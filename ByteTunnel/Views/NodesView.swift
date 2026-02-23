@@ -1,3 +1,6 @@
+import Foundation
+import Combine
+
 import SwiftUI
 
 struct NodesView: View {
@@ -11,6 +14,9 @@ struct NodesView: View {
                 TextField("搜索节点...", text: $searchText)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 200)
+                    .onChange(of: searchText) { _, newValue in
+                        viewModel.searchText = newValue
+                    }
                 
                 Spacer()
                 
@@ -22,12 +28,14 @@ struct NodesView: View {
                     Label("刷新", systemImage: "arrow.clockwise")
                 }
                 
-                Button(action: {
-                    Task {
-                        await viewModel.testAllLatency()
+                if appState.isConnected {
+                    Button(action: {
+                        Task {
+                            await viewModel.testAllLatency()
+                        }
+                    }) {
+                        Label("测试延迟", systemImage: "speedometer")
                     }
-                }) {
-                    Label("测试延迟", systemImage: "speedometer")
                 }
             }
             .padding()
@@ -43,19 +51,27 @@ struct NodesView: View {
                         .foregroundColor(.secondary)
                     Text("暂无节点")
                         .font(.headline)
+                    Text("请先添加订阅或导入配置文件")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(viewModel.filteredNodes) { node in
-                    NodeRowView(node: node, onSelect: { selectedNode in
-                        Task {
-                            await viewModel.selectNode(selectedNode)
+                    NodeRowView(
+                        node: node,
+                        isConnected: appState.isConnected,
+                        onSelect: { selectedNode in
+                            Task {
+                                await viewModel.selectNode(selectedNode)
+                            }
+                        },
+                        onTestLatency: { selectedNode in
+                            Task {
+                                _ = await viewModel.testLatency(for: selectedNode)
+                            }
                         }
-                    }, onTestLatency: { selectedNode in
-                        Task {
-                            _ = await viewModel.testLatency(for: selectedNode)
-                        }
-                    })
+                    )
                     .tag(node)
                 }
             }
@@ -63,18 +79,28 @@ struct NodesView: View {
         .navigationTitle("节点")
         .onAppear {
             viewModel.appState = appState
+            viewModel.isConnected = appState.isConnected
             Task {
                 await viewModel.loadNodes()
             }
         }
-        .onChange(of: searchText) { _, newValue in
-            viewModel.searchText = newValue
+        .onChange(of: appState.isConnected) { _, newValue in
+            viewModel.isConnected = newValue
+        }
+        .onChange(of: appState.currentConfigName) { _, newValue in
+            if !newValue.isEmpty {
+                viewModel.nodes = []
+                Task {
+                    await viewModel.loadNodes()
+                }
+            }
         }
     }
 }
 
 struct NodeRowView: View {
     let node: ProxyNode
+    let isConnected: Bool
     let onSelect: (ProxyNode) -> Void
     let onTestLatency: (ProxyNode) -> Void
     
@@ -104,15 +130,24 @@ struct NodeRowView: View {
             Spacer()
             
             HStack(spacing: 8) {
-                Text(node.latencyDisplay)
+                if let latency = node.latency {
+                Text("\(latency)ms")
                     .font(.caption)
-                    .foregroundColor(latencyColor(for: node.latency))
+                    .foregroundColor(latencyColor(for: latency))
                     .frame(width: 50, alignment: .trailing)
+            } else {
+                Text("-")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .frame(width: 50, alignment: .trailing)
+            }
                 
-                Button(action: { onTestLatency(node) }) {
-                    Image(systemName: "speedometer")
+                if isConnected {
+                    Button(action: { onTestLatency(node) }) {
+                        Image(systemName: "speedometer")
+                    }
+                    .buttonStyle(.borderless)
                 }
-                .buttonStyle(.borderless)
                 
                 Button(action: { onSelect(node) }) {
                     Image(systemName: "checkmark")
@@ -128,8 +163,7 @@ struct NodeRowView: View {
         }
     }
     
-    private func latencyColor(for latency: Int?) -> Color {
-        guard let latency = latency else { return .secondary }
+    private func latencyColor(for latency: Int) -> Color {
         if latency < 100 { return .green }
         if latency < 300 { return .orange }
         return .red

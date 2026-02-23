@@ -10,6 +10,7 @@ final class NodesViewModel: ObservableObject {
     var selectedNode: ProxyNode?
     var isLoading: Bool = false
     var searchText: String = ""
+    var isConnected: Bool = false
     
     var filteredNodes: [ProxyNode] {
         if searchText.isEmpty {
@@ -24,6 +25,18 @@ final class NodesViewModel: ObservableObject {
     func loadNodes() async {
         isLoading = true
         
+        if isConnected, let activeConfig = appState?.configService?.activeConfig {
+            await loadNodesFromAPI(configPath: activeConfig.path)
+        } else if let activeConfig = appState?.configService?.activeConfig {
+            loadNodesFromConfigFile(configPath: activeConfig.path)
+        } else {
+            nodes = []
+        }
+        
+        isLoading = false
+    }
+    
+    private func loadNodesFromAPI(configPath: URL) async {
         do {
             let apiURL = URL(string: "http://127.0.0.1:9090/proxies")!
             let (data, _) = try await URLSession.shared.data(from: apiURL)
@@ -32,7 +45,6 @@ final class NodesViewModel: ObservableObject {
             let proxies = json?["proxies"] as? [String: [String: Any]] ?? [:]
             
             var loadedNodes: [ProxyNode] = []
-            var foundSelected = false
             
             for (name, info) in proxies {
                 guard let type = info["type"] as? String,
@@ -50,12 +62,8 @@ final class NodesViewModel: ObservableObject {
                     server: server,
                     port: port,
                     latency: lastDelay,
-                    isSelected: isSelected && !foundSelected
+                    isSelected: isSelected
                 )
-                
-                if isSelected && !foundSelected {
-                    foundSelected = true
-                }
                 
                 loadedNodes.append(node)
             }
@@ -63,13 +71,31 @@ final class NodesViewModel: ObservableObject {
             nodes = loadedNodes.sorted { $0.name < $1.name }
             selectedNode = nodes.first { $0.isSelected }
         } catch {
-            print("加载节点列表失败: \(error)")
+            print("从 API 加载节点失败: \(error)")
+            loadNodesFromConfigFile(configPath: configPath)
         }
-        
-        isLoading = false
+    }
+    
+    private func loadNodesFromConfigFile(configPath: URL) {
+        let parsedNodes = ConfigParser.parseProxies(from: configPath)
+        nodes = parsedNodes
+        selectedNode = nil
     }
     
     func selectNode(_ node: ProxyNode) async {
+        guard isConnected else {
+            nodes = nodes.map { n in
+                var updated = n
+                updated.isSelected = n.id == node.id
+                return updated
+            }
+            selectedNode = node
+            appState?.currentNodeName = node.name
+            appState?.currentNodeType = node.type
+            appState?.currentNodeAddress = node.displayAddress
+            return
+        }
+        
         do {
             let apiURL = URL(string: "http://127.0.0.1:9090/proxies/GLOBAL")!
             var request = URLRequest(url: apiURL)
@@ -99,6 +125,11 @@ final class NodesViewModel: ObservableObject {
     }
     
     func testLatency(for node: ProxyNode) async -> Int? {
+        guard isConnected else {
+            print("mihomo 未运行，无法测试延迟")
+            return nil
+        }
+        
         do {
             let apiURL = URL(string: "http://127.0.0.1:9090/proxies/\(node.name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? node.name)/delay?timeout=5000&url=https://www.gstatic.com/generate_204")!
             let (data, _) = try await URLSession.shared.data(from: apiURL)
@@ -126,6 +157,11 @@ final class NodesViewModel: ObservableObject {
     }
     
     func testAllLatency() async {
+        guard isConnected else {
+            print("mihomo 未运行，无法测试延迟")
+            return
+        }
+        
         await withTaskGroup(of: Void.self) { group in
             for node in nodes {
                 group.addTask {
